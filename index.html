@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>블록 스택</title>
+<meta name="claude:search" content="떨어지는 블록을 돌리고 옮겨 가로줄을 채워 지우는 낙하 블록 퍼즐 게임입니다. 홀드, 다음 블록 미리보기, 고스트 블록, 하드 드롭, 레벨과 점수가 있고 키보드와 터치 버튼으로 조작합니다. 짙은 배경에 선명한 색 블록을 쓴 깔끔한 화면입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9ecf2,#14161d);--panel:light-dark(#ffffff,#1d2029);--well:light-dark(#f4f6fa,#0e1015);
+--grid:light-dark(#e3e7ee,#1a1d25);--ink:light-dark(#151821,#eef0f5);--mute:light-dark(#69707f,#8a91a1);
+--line:light-dark(#d9dde6,#2a2e3a);--acc:#ff5a5f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:16px;overflow-x:clip;-webkit-user-select:none;user-select:none}
+.app{display:grid;grid-template-columns:150px auto 150px;gap:20px;align-items:start}
+h1{font-size:32px;line-height:1.05;margin:0 0 18px;font-weight:700;letter-spacing:-.01em}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.lbl{font-size:13px;color:var(--mute);margin:0 0 8px}
+.val{font-size:26px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.stats .row+.row{margin-top:12px}
+.board{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px}
+#cv{display:block;border-radius:8px;background:var(--well)}
+canvas.mini{display:block;width:100%;height:auto}
+.ov{position:absolute;inset:10px;border-radius:8px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:20px}
+.ov[hidden]{display:none}
+.ov h2{font-size:34px;margin:0;line-height:1.05}
+.ov p{margin:0;color:var(--mute)}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 22px;background:var(--acc);color:#fff;font-weight:600}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.keys{font-size:13px;color:var(--mute);display:grid;grid-template-columns:auto 1fr;gap:4px 10px}
+kbd{font:inherit;font-size:12px;background:var(--well);border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--ink);justify-self:start}
+.side-btns{display:grid;gap:8px}
+.touch{display:none}
+@media(max-width:720px){
+ body{padding:10px;align-items:flex-start}
+ .app{grid-template-columns:minmax(0,1fr) 84px;grid-template-rows:auto 1fr;gap:0 10px;width:100%}
+ .left{grid-column:2;grid-row:1}
+ .mid{grid-column:1;grid-row:1/3}
+ .right{grid-column:2;grid-row:2}
+ h1{display:none}
+ .card{padding:8px;margin-bottom:8px;border-radius:10px}
+ .val{font-size:18px}.lbl{font-size:12px;margin-bottom:4px}
+ .keys,.help{display:none}
+ .stats .row+.row{margin-top:6px}
+ .touch{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+ .touch button{padding:0;min-height:56px;font-size:20px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+ .touch button.hd{background:var(--acc);color:#fff;border:0}
+ .board{padding:6px}.ov{inset:6px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="left">
+  <h1>블록 스택</h1>
+  <div class="card"><p class="lbl">홀드</p><canvas id="hold" class="mini" width="120" height="80"></canvas></div>
+  <div class="card stats">
+   <div class="row"><p class="lbl">점수</p><div class="val" id="score">0</div></div>
+   <div class="row"><p class="lbl">최고</p><div class="val" id="best">0</div></div>
+  </div>
+ </div>
+ <div class="mid">
+  <div class="board">
+   <canvas id="cv"></canvas>
+   <div class="ov" id="ov">
+    <h2 id="ovT">블록 스택</h2>
+    <p id="ovP">가로줄을 채워 지우세요</p>
+    <button id="start">시작</button>
+   </div>
+  </div>
+  <div class="touch" id="touch">
+   <button data-a="left" aria-label="왼쪽">◀</button>
+   <button data-a="rot" aria-label="회전">↻</button>
+   <button data-a="right" aria-label="오른쪽">▶</button>
+   <button data-a="down" aria-label="소프트 드롭">▼</button>
+   <button data-a="drop" class="hd" aria-label="하드 드롭">⤓</button>
+  </div>
+ </div>
+ <div class="right">
+  <div class="card"><p class="lbl">다음</p><canvas id="next" class="mini" width="120" height="240"></canvas></div>
+  <div class="card stats">
+   <div class="row"><p class="lbl">레벨</p><div class="val" id="level">1</div></div>
+   <div class="row"><p class="lbl">줄</p><div class="val" id="lines">0</div></div>
+  </div>
+  <div class="card keys">
+   <kbd>← →</kbd><span>이동</span>
+   <kbd>↑ / X</kbd><span>회전</span>
+   <kbd>Z</kbd><span>반대 회전</span>
+   <kbd>↓</kbd><span>천천히 내리기</span>
+   <kbd>Space</kbd><span>바로 내리기</span>
+   <kbd>C</kbd><span>홀드</span>
+   <kbd>P</kbd><span>일시정지</span>
+  </div>
+  <div class="side-btns help"><button class="ghost" id="pauseBtn">일시정지</button></div>
+  <div class="side-btns touch-hold" style="margin-top:8px"><button class="ghost" id="holdBtn">홀드</button></div>
+ </div>
+</div>
+<script>
+{
+const W=10,H=20;
+const COLORS={I:'#22c3e6',O:'#ffc83d',T:'#a66cff',S:'#3ed37a',Z:'#ff5a5f',J:'#3d7bff',L:'#ff9a3c'};
+const SHAPES={
+ I:[[0,1],[1,1],[2,1],[3,1]],O:[[1,0],[2,0],[1,1],[2,1]],T:[[1,0],[0,1],[1,1],[2,1]],
+ S:[[1,0],[2,0],[0,1],[1,1]],Z:[[0,0],[1,0],[1,1],[2,1]],J:[[0,0],[0,1],[1,1],[2,1]],L:[[2,0],[0,1],[1,1],[2,1]]};
+const KICKS=[[0,0],[-1,0],[1,0],[0,-1],[-2,0],[2,0],[0,-2]];
+const LINE_PTS=[0,100,300,500,800];
+
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const hc=document.getElementById('hold').getContext('2d'),nc=document.getElementById('next').getContext('2d');
+const $=id=>document.getElementById(id);
+let cell=30,board,cur,queue,hold,canHold,score,lines,level,dropMs,acc,last,state='idle',clearing=null,best=0;
+try{best=+localStorage.getItem('blockstack-best')||0}catch(e){}
+$('best').textContent=best;
+
+function size(){
+ const mob=innerWidth<=720;
+ const availH=innerHeight-(mob?150:60);
+ const availW=mob?innerWidth-130:9999;
+ cell=Math.max(14,Math.floor(Math.min(availH/H,availW/W,34)));
+ const dpr=devicePixelRatio||1;
+ cv.width=W*cell*dpr;cv.height=H*cell*dpr;cv.style.width=W*cell+'px';cv.style.height=H*cell+'px';
+ ctx.setTransform(dpr,0,0,dpr,0,0);draw();
+}
+const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
+const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+
+function bag(){const k=Object.keys(SHAPES);for(let i=k.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[k[i],k[j]]=[k[j],k[i]]}return k}
+function spawn(t){
+ const p={t,cells:SHAPES[t].map(c=>[...c]),x:t==='O'?3:3,y:t==='I'?-1:0};
+ if(!fits(p.cells,p.x,p.y)){over();return null}
+ return p;
+}
+function nextPiece(){while(queue.length<7)queue.push(...bag());return spawn(queue.shift())}
+function fits(cells,x,y){return cells.every(([cx,cy])=>{const X=cx+x,Y=cy+y;return X>=0&&X<W&&Y<H&&(Y<0||!board[Y][X])})}
+function rotate(dir){
+ if(cur.t==='O')return;
+ const n=cur.t==='I'?4:3;
+ const r=cur.cells.map(([x,y])=>dir>0?[n-1-y,x]:[y,n-1-x]);
+ for(const[kx,ky]of KICKS)if(fits(r,cur.x+kx,cur.y+ky)){cur.cells=r;cur.x+=kx;cur.y+=ky;return}
+}
+function move(dx,dy){if(fits(cur.cells,cur.x+dx,cur.y+dy)){cur.x+=dx;cur.y+=dy;return true}return false}
+function ghostY(){let y=cur.y;while(fits(cur.cells,cur.x,y+1))y++;return y}
+function lock(){
+ for(const[cx,cy]of cur.cells){const Y=cy+cur.y;if(Y<0){over();return}board[Y][cx+cur.x]=cur.t}
+ const full=[];board.forEach((r,i)=>{if(r.every(Boolean))full.push(i)});
+ if(full.length){clearing={rows:full,t:0};cur=null}else{cur=nextPiece();canHold=true}
+}
+function finishClear(){
+ const n=clearing.rows.length;
+ board=board.filter((_,i)=>!clearing.rows.includes(i));
+ while(board.length<H)board.unshift(Array(W).fill(null));
+ lines+=n;score+=LINE_PTS[n]*level;
+ level=Math.floor(lines/10)+1;dropMs=Math.max(60,800*Math.pow(.85,level-1));
+ clearing=null;cur=nextPiece();canHold=true;hud();
+}
+function hardDrop(){const g=ghostY();score+=2*(g-cur.y);cur.y=g;lock();acc=0;hud()}
+function doHold(){
+ if(!canHold)return;
+ const t=cur.t;
+ if(hold){cur=spawn(hold)}else{cur=nextPiece()}
+ hold=t;canHold=false;
+}
+function hud(){
+ $('score').textContent=score.toLocaleString();$('lines').textContent=lines;$('level').textContent=level;
+ if(score>best){best=score;$('best').textContent=best.toLocaleString();try{localStorage.setItem('blockstack-best',best)}catch(e){}}
+}
+
+function block(c,x,y,s,col,alpha=1){
+ c.globalAlpha=alpha;c.fillStyle=col;
+ const r=Math.max(2,s*.18),g=Math.max(1,s*.06);
+ c.beginPath();c.roundRect(x+g,y+g,s-2*g,s-2*g,r);c.fill();
+ c.fillStyle='rgba(255,255,255,.22)';c.beginPath();c.roundRect(x+g,y+g,s-2*g,(s-2*g)*.35,[r,r,0,0]);c.fill();
+ c.globalAlpha=1;
+}
+function draw(){
+ if(!board)return;
+ const w=W*cell,h=H*cell;
+ ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle=css('--grid');ctx.lineWidth=1;ctx.beginPath();
+ for(let i=1;i<W;i++){ctx.moveTo(i*cell+.5,0);ctx.lineTo(i*cell+.5,h)}
+ for(let j=1;j<H;j++){ctx.moveTo(0,j*cell+.5);ctx.lineTo(w,j*cell+.5)}
+ ctx.stroke();
+ board.forEach((r,y)=>r.forEach((t,x)=>{if(t)block(ctx,x*cell,y*cell,cell,COLORS[t])}));
+ if(clearing){
+  const a=Math.min(1,clearing.t/180);
+  ctx.fillStyle=`rgba(255,255,255,${.85*(1-a)+.1})`;
+  for(const y of clearing.rows)ctx.fillRect(0,y*cell,w,cell);
+ }
+ if(cur){
+  const gy=ghostY(),col=COLORS[cur.t];
+  ctx.strokeStyle=col;ctx.lineWidth=2;
+  for(const[cx,cy]of cur.cells){const Y=cy+gy;if(Y>=0){ctx.globalAlpha=.55;ctx.beginPath();ctx.roundRect((cx+cur.x)*cell+3,Y*cell+3,cell-6,cell-6,cell*.15);ctx.stroke();ctx.globalAlpha=1}}
+  for(const[cx,cy]of cur.cells){const Y=cy+cur.y;if(Y>=0)block(ctx,(cx+cur.x)*cell,Y*cell,cell,col)}
+ }
+ mini(hc,hold?[hold]:[],80,canHold?1:.35);
+ mini(nc,queue?queue.slice(0,3):[],80,1);
+}
+function mini(c,list,slot,alpha){
+ const cw=c.canvas.width,ch=c.canvas.height;c.clearRect(0,0,cw,ch);
+ list.forEach((t,i)=>{
+  const cs=SHAPES[t],s=22;
+  const xs=cs.map(p=>p[0]),ys=cs.map(p=>p[1]);
+  const bw=(Math.max(...xs)-Math.min(...xs)+1)*s,bh=(Math.max(...ys)-Math.min(...ys)+1)*s;
+  const ox=(cw-bw)/2-Math.min(...xs)*s,oy=i*slot+(slot-bh)/2-Math.min(...ys)*s;
+  cs.forEach(([x,y])=>block(c,ox+x*s,oy+y*s,s,COLORS[t],alpha));
+ });
+}
+
+function loop(ts){
+ if(state!=='play')return;
+ const dt=ts-(last||ts);last=ts;
+ if(clearing){clearing.t+=dt;if(clearing.t>=180)finishClear()}
+ else if(cur){
+  acc+=dt;
+  const iv=softDown?Math.min(dropMs,45):dropMs;
+  while(acc>=iv&&cur){acc-=iv;if(move(0,1)){if(softDown){score+=1;hud()}}else{lock();acc=0;break}}
+  repeatTick(dt);
+ }
+ draw();
+ if(state==='play')requestAnimationFrame(loop);
+}
+function start(){
+ board=Array.from({length:H},()=>Array(W).fill(null));
+ queue=[];hold=null;canHold=true;score=0;lines=0;level=1;dropMs=800;acc=0;last=0;clearing=null;
+ state='play';cur=nextPiece();hud();$('ov').hidden=true;$('pauseBtn').textContent='일시정지';
+ requestAnimationFrame(loop);
+}
+function over(){
+ state='over';
+ $('ovT').textContent='게임 오버';$('ovP').textContent=`점수 ${score.toLocaleString()} · ${lines}줄 · 레벨 ${level}`;
+ $('start').textContent='다시 하기';$('ov').hidden=false;$('start').focus();
+}
+function togglePause(){
+ if(state==='play'){state='pause';$('ovT').textContent='일시정지';$('ovP').textContent='P 키나 버튼으로 계속합니다';$('start').textContent='계속';$('ov').hidden=false;$('pauseBtn').textContent='계속'}
+ else if(state==='pause'){state='play';last=0;$('ov').hidden=true;$('pauseBtn').textContent='일시정지';requestAnimationFrame(loop)}
+}
+
+/* input with auto-repeat */
+let softDown=false;const held={};
+const DAS=150,ARR=45;
+function act(a){
+ if(state!=='play'||!cur)return;
+ if(a==='left')move(-1,0);else if(a==='right')move(1,0);
+ else if(a==='rot')rotate(1);else if(a==='ccw')rotate(-1);
+ else if(a==='drop')hardDrop();else if(a==='hold')doHold();
+ draw();
+}
+function repeatTick(dt){
+ for(const a of['left','right']){const h=held[a];if(!h)continue;h.t+=dt;while(h.t>=DAS){act(a);h.t-=ARR}}
+}
+const KEYMAP={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'rot',KeyX:'rot',KeyZ:'ccw',Space:'drop',KeyC:'hold',ShiftLeft:'hold'};
+addEventListener('keydown',e=>{
+ if(e.code==='KeyP'||e.code==='Escape'){if(state==='play'||state==='pause')togglePause();e.preventDefault();return}
+ if((e.code==='Enter')&&state!=='play'){state==='pause'?togglePause():start();e.preventDefault();return}
+ if(e.code==='ArrowDown'){softDown=true;e.preventDefault();return}
+ const a=KEYMAP[e.code];if(!a)return;e.preventDefault();
+ if(e.repeat)return;
+ if(a==='left'||a==='right'){held.left=held.right=null;held[a]={t:0}}
+ act(a);
+});
+addEventListener('keyup',e=>{
+ if(e.code==='ArrowDown')softDown=false;
+ const a=KEYMAP[e.code];if(a==='left'||a==='right')held[a]=null;
+});
+for(const b of document.querySelectorAll('#touch button')){
+ const a=b.dataset.a;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);
+  if(a==='down'){softDown=true;return}
+  act(a);if(a==='left'||a==='right'){held.left=held.right=null;held[a]={t:0}}});
+ const up=()=>{if(a==='down')softDown=false;if(a==='left'||a==='right')held[a]=null};
+ b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
+}
+$('start').addEventListener('click',()=>state==='pause'?togglePause():start());
+$('pauseBtn').addEventListener('click',e=>{togglePause();e.currentTarget.blur()});
+$('holdBtn').addEventListener('click',e=>{act('hold');e.currentTarget.blur()});
+addEventListener('blur',()=>{if(state==='play')togglePause()});
+addEventListener('resize',size);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+board=Array.from({length:H},()=>Array(W).fill(null));queue=bag();hold=null;canHold=true;
+size();
+}
+</script>
+</body>
+</html>
